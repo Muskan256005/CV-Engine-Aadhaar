@@ -4,6 +4,8 @@ Receives an image or PDF, extracts Aadhaar fields using Gemini Vision
 via emergentintegrations, validates + masks the Aadhaar number, and
 returns structured JSON. No image is stored to disk or DB.
 """
+import asyncio
+from google.genai.errors import ServerError
 import os
 import io
 import re
@@ -159,35 +161,49 @@ def extract_json_from_text(text: str) -> dict:
     raise ValueError(f"No JSON found in model response: {text[:200]}")
 
 async def extract_aadhaar_fields(image_jpeg_bytes: bytes) -> dict:
-    """Extract fields from a fictional sample identity card."""
+    """Extract fields from a fictional sample identity card with retry handling."""
 
     if not gemini_client:
         raise RuntimeError("GEMINI_API_KEY is not configured")
 
-    response = await gemini_client.aio.models.generate_content(
-        model=GEMINI_MODEL,
-        contents=[
-            types.Part.from_text(
-                text=(
-                    "Read this fictional sample identity card for a demo. "
-                    "Return only JSON with name, dob, gender, "
-                    "aadhaar_number and confidence. "
-                    "Do not guess unreadable values; use null."
+    for attempt in range(3):
+        try:
+            response = await gemini_client.aio.models.generate_content(
+                model=GEMINI_MODEL,
+                contents=[
+                    types.Part.from_text(
+                        text=(
+                            "Read this fictional sample identity card for a demo. "
+                            "Return only JSON with name, dob, gender, "
+                            "aadhaar_number and confidence. "
+                            "Do not guess unreadable values; use null."
+                        )
+                    ),
+                    types.Part.from_bytes(
+                        data=image_jpeg_bytes,
+                        mime_type="image/jpeg"
+                    ),
+                ],
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    temperature=0
                 )
-            ),
-            types.Part.from_bytes(
-                data=image_jpeg_bytes,
-                mime_type="image/jpeg"
-            ),
-        ],
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            temperature=0
-        )
-    )
+            )
 
-    return extract_json_from_text(response.text)
+            return extract_json_from_text(response.text)
 
+        except ServerError as exc:
+            if getattr(exc, "code", None) != 503 or attempt == 2:
+                raise
+
+            wait_time = 2 ** (attempt + 1)
+            logger.warning(
+                "Gemini 503 error. Retrying in %s seconds...",
+                wait_time
+            )
+            await asyncio.sleep(wait_time)
+
+    raise RuntimeError("Gemini service unavailable after retries")
 # ---------------------------------------------------------------------------
 # App & routes
 # ---------------------------------------------------------------------------
