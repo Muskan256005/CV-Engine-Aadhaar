@@ -18,7 +18,8 @@ from typing import Optional
 
 import bcrypt
 import jwt
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
 logger = logging.getLogger("auth")
@@ -107,12 +108,13 @@ class AuthResponse(BaseModel):
 # Dependency factory
 # ---------------------------------------------------------------------------
 def make_get_current_user(db):
+    bearer_scheme = HTTPBearer()
+
     async def get_current_user(
-        authorization: Optional[str] = Header(default=None),
+        credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
     ) -> dict:
-        if not authorization or not authorization.lower().startswith("bearer "):
-            raise HTTPException(status_code=401, detail="Not authenticated")
-        token = authorization.split(" ", 1)[1].strip()
+        token = credentials.credentials
+
         try:
             payload = decode_token(token)
         except jwt.ExpiredSignatureError:
@@ -127,18 +129,19 @@ def make_get_current_user(db):
         if not user_id:
             raise HTTPException(status_code=401, detail="Invalid token payload")
 
-        user = await db.users.find_one({"id": user_id}, {"_id": 0, "password_hash": 0})
+        user = await db.users.find_one(
+            {"id": user_id}, {"_id": 0, "password_hash": 0}
+        )
         if not user:
             raise HTTPException(status_code=401, detail="User not found")
         if user.get("is_active") is False:
             raise HTTPException(status_code=403, detail="Account is disabled")
-        # Defaults for older docs
+
         user.setdefault("role", "user")
         user.setdefault("is_active", True)
         return user
 
     return get_current_user
-
 
 # ---------------------------------------------------------------------------
 # Audit log
