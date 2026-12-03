@@ -156,6 +156,9 @@ def extract_aadhaar_fields(image_jpeg_bytes: bytes) -> dict:
     """Extract labelled fields from a fictional demo ID document."""
 
     with Image.open(io.BytesIO(image_jpeg_bytes)) as image:
+        image = image.convert("L")
+        image = image.resize((image.width * 2, image.height * 2))
+
         text = pytesseract.image_to_string(
             image,
             lang="eng",
@@ -163,7 +166,6 @@ def extract_aadhaar_fields(image_jpeg_bytes: bytes) -> dict:
         )
 
     logger.info("Tesseract OCR completed")
-    logger.info("OCR TEXT: %r", text)
 
     name = None
     dob = None
