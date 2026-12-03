@@ -162,7 +162,7 @@ def extract_aadhaar_fields(image_jpeg_bytes: bytes) -> dict:
         text = pytesseract.image_to_string(
             image,
             lang="eng",
-            config="--psm 6"
+            config="--psm 11"
         )
 
     logger.info("Tesseract OCR completed")
