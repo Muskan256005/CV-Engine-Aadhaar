@@ -275,20 +275,18 @@ async def upload_and_extract(
         elif g.startswith("t"):
             gender = "Transgender"
 
-    success = valid_aadhaar and bool(name or dob or gender)
-
-    if not success:
-        reasons = []
-        if not valid_aadhaar:
-            reasons.append("Aadhaar number not detected or not 12 digits")
-        if not (name or dob or gender):
-            reasons.append("Personal fields not readable")
-        message = "; ".join(reasons) or "Unable to recognise Aadhaar card"
+    success = bool(parsed.get("raw_text_detected"))
+    if success:
+        message = "OCR text detected successfully. Demo mode: personal fields are not extracted."
     else:
-        message = "Aadhaar fields extracted successfully"
+        message = "No readable text detected in the uploaded image."
 
     if dob and not is_valid_dob(dob):
         dob = None
+    
+
+
+
 
     result = OCRResult(
         success=success,
