@@ -153,22 +153,27 @@ def extract_json_from_text(text: str) -> dict:
     raise ValueError(f"No JSON found in model response: {text[:200]}")
 
 def extract_aadhaar_fields(image_jpeg_bytes: bytes) -> dict:
-    """Extract text from a fictional demo card using local Tesseract OCR."""
+    """Run OCR on a fictional demo document."""
 
     with Image.open(io.BytesIO(image_jpeg_bytes)) as image:
-        text = pytesseract.image_to_string(image, lang="eng")
+        text = pytesseract.image_to_string(
+            image,
+            lang="eng",
+            config="--psm 6"
+        )
 
     logger.info("Tesseract OCR completed")
 
-    # Return raw OCR text for safe demo testing.
     return {
         "name": None,
         "dob": None,
         "gender": None,
         "aadhaar_number": None,
-        "confidence": "low",
+        "confidence": "medium" if text.strip() else "low",
         "raw_text_detected": bool(text.strip()),
     }
+
+
 # ---------------------------------------------------------------------------
 # App & routes
 # ---------------------------------------------------------------------------
