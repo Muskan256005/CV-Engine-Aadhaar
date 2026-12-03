@@ -165,7 +165,7 @@ def extract_aadhaar_fields(image_jpeg_bytes: bytes) -> dict:
             config="--psm 11"
         )
 
-    logger.info("Tesseract OCR completed")
+    logger.info("Gender OCR test: %s", re.findall(r".{0,20}gend.{0,40}", text, re.IGNORECASE))
 
     name = None
     dob = None
