@@ -165,8 +165,8 @@ def extract_aadhaar_fields(image_jpeg_bytes: bytes) -> dict:
             config="--psm 11"
         )
 
-   logger.info("OCR text length: %s", len(text))
-   logger.info("OCR labels detected: %s", re.findall(r"(?i)(?:name|dob|date of birth|gender)", text)) 
+    logger.info("OCR text length: %s", len(text))
+    logger.info("OCR labels detected: %s", re.findall(r"(?i)(?:name|dob|date of birth|gender)", text)) 
 
     name = None
     dob = None
@@ -190,9 +190,8 @@ def extract_aadhaar_fields(image_jpeg_bytes: bytes) -> dict:
     if dob_match:
         dob = dob_match.group(1).replace("-", "/")
 
-    # Extract gender
+
     # Extract gender from labelled demo field
-        # Extract gender from labelled demo field
     gender_match = re.search(
         r"Gender\s*[:.\-]?\s*(Male|Female|Other|F|M|Fela|Fem[a-z]*)",
         text,
