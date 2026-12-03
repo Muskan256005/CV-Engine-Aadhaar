@@ -1,6 +1,6 @@
 """
 Aadhaar OCR backend — FastAPI
-Receives an image or PDF, extracts Aadhaar fields using GPT-5.2 Vision
+Receives an image or PDF, extracts Aadhaar fields using Gemini Vision
 via emergentintegrations, validates + masks the Aadhaar number, and
 returns structured JSON. No image is stored to disk or DB.
 """
@@ -8,15 +8,12 @@ import os
 import io
 import re
 import json
-import base64
-import uuid
 import logging
 from pathlib import Path
 from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import FastAPI, APIRouter, UploadFile, File, HTTPException, Depends
-from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -24,11 +21,8 @@ from pydantic import BaseModel
 from PIL import Image
 import fitz  # PyMuPDF
 
-from emergentintegrations.llm.chat import (
-    LlmChat,
-    UserMessage,
-    ImageContent,
-)
+from google import genai
+from google.genai import types
 
 from auth import (
     create_auth_router,
@@ -41,7 +35,10 @@ from admin import create_admin_router
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / ".env")
 
-EMERGENT_LLM_KEY = os.environ.get("EMERGENT_LLM_KEY")
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
+
+gemini_client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 
 # MongoDB
 mongo_url = os.environ["MONGO_URL"]
@@ -161,35 +158,35 @@ def extract_json_from_text(text: str) -> dict:
         return json.loads(match.group(0))
     raise ValueError(f"No JSON found in model response: {text[:200]}")
 
-
 async def extract_aadhaar_fields(image_jpeg_bytes: bytes) -> dict:
-    """Send image to GPT-5.2 vision and return parsed JSON dict.
+    """Extract fields from a fictional sample identity card."""
 
-    Uses base64 ImageContent (supported by both OpenAI and Gemini providers).
-    Nothing is written to disk.
-    """
-    if not EMERGENT_LLM_KEY:
-        raise RuntimeError("EMERGENT_LLM_KEY is not configured")
+    if not gemini_client:
+        raise RuntimeError("GEMINI_API_KEY is not configured")
 
-    session_id = f"aadhaar-ocr-{uuid.uuid4()}"
-    chat = LlmChat(
-        api_key=EMERGENT_LLM_KEY,
-        session_id=session_id,
-        system_message=SYSTEM_PROMPT,
-    ).with_model("openai", "gpt-5.2")
-
-    b64 = base64.b64encode(image_jpeg_bytes).decode("ascii")
-    image_content = ImageContent(image_base64=b64)
-
-    user_message = UserMessage(
-        text="Extract the Aadhaar fields from this image and reply with JSON only.",
-        file_contents=[image_content],
+    response = await gemini_client.aio.models.generate_content(
+        model=GEMINI_MODEL,
+        contents=[
+            types.Part.from_text(
+                text=(
+                    "Read this fictional sample identity card for a demo. "
+                    "Return only JSON with name, dob, gender, "
+                    "aadhaar_number and confidence. "
+                    "Do not guess unreadable values; use null."
+                )
+            ),
+            types.Part.from_bytes(
+                data=image_jpeg_bytes,
+                mime_type="image/jpeg"
+            ),
+        ],
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            temperature=0
+        )
     )
 
-    response_text = await chat.send_message(user_message)
-    logger.info("LLM raw response: %s", str(response_text)[:500])
-    return extract_json_from_text(str(response_text))
-
+    return extract_json_from_text(response.text)
 
 # ---------------------------------------------------------------------------
 # App & routes
@@ -213,7 +210,7 @@ async def root():
 async def health():
     return {
         "status": "ok",
-        "llm_configured": bool(EMERGENT_LLM_KEY),
+        "llm_configured": bool(GEMINI_API_KEY),
         "time": datetime.now(timezone.utc).isoformat(),
     }
 
