@@ -163,6 +163,7 @@ def extract_aadhaar_fields(image_jpeg_bytes: bytes) -> dict:
         )
 
     logger.info("Tesseract OCR completed")
+    logger.info("OCR TEXT: %r", text)
 
     name = None
     dob = None
@@ -263,12 +264,11 @@ async def upload_and_extract(
     except Exception as exc:
         logger.exception("Image/PDF decoding failed")
         raise HTTPException(status_code=400, detail=f"Could not decode file: {exc}")
-
-    # Call LLM
+    # Run Tesseract OCR
     try:
         parsed =  extract_aadhaar_fields(jpeg_bytes)
     except Exception as exc:
-        logger.exception("LLM extraction failed")
+        logger.exception("OCR extraction failed")
         fail_result = OCRResult(
             success=False,
             message=f"OCR service error: {exc}",
