@@ -153,7 +153,7 @@ def extract_json_from_text(text: str) -> dict:
     raise ValueError(f"No JSON found in model response: {text[:200]}")
 
 def extract_aadhaar_fields(image_jpeg_bytes: bytes) -> dict:
-    """Run OCR on a fictional demo document."""
+    """Extract labelled fields from a fictional demo ID document."""
 
     with Image.open(io.BytesIO(image_jpeg_bytes)) as image:
         text = pytesseract.image_to_string(
@@ -164,15 +164,45 @@ def extract_aadhaar_fields(image_jpeg_bytes: bytes) -> dict:
 
     logger.info("Tesseract OCR completed")
 
+    name = None
+    dob = None
+    gender = None
+
+    # Extract fictional demo name
+    name_match = re.search(
+        r"Name\s*[:\-]\s*([A-Za-z ]+)",
+        text,
+        re.IGNORECASE
+    )
+    if name_match:
+        name = name_match.group(1).strip()
+
+    # Extract date of birth
+    dob_match = re.search(
+        r"(?:DOB|Date of Birth)\s*[:\-]\s*(\d{2}[/-]\d{2}[/-]\d{4})",
+        text,
+        re.IGNORECASE
+    )
+    if dob_match:
+        dob = dob_match.group(1).replace("-", "/")
+
+    # Extract gender
+    gender_match = re.search(
+        r"Gender\s*[:\-]\s*(Male|Female|Other)",
+        text,
+        re.IGNORECASE
+    )
+    if gender_match:
+        gender = gender_match.group(1).capitalize()
+
     return {
-        "name": None,
-        "dob": None,
-        "gender": None,
+        "name": name,
+        "dob": dob,
+        "gender": gender,
         "aadhaar_number": None,
         "confidence": "medium" if text.strip() else "low",
         "raw_text_detected": bool(text.strip()),
     }
-
 
 # ---------------------------------------------------------------------------
 # App & routes
@@ -276,10 +306,14 @@ async def upload_and_extract(
             gender = "Transgender"
 
     success = bool(parsed.get("raw_text_detected"))
-    if success:
-        message = "OCR text detected successfully. Demo mode: personal fields are not extracted."
+
+    if success and (name or dob or gender):
+        message = "Demo document fields extracted successfully."
+    elif success:
+        message = "Text detected, but labelled demo fields were not found."
     else:
         message = "No readable text detected in the uploaded image."
+
 
     if dob and not is_valid_dob(dob):
         dob = None
