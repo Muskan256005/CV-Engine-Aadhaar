@@ -190,13 +190,23 @@ def extract_aadhaar_fields(image_jpeg_bytes: bytes) -> dict:
         dob = dob_match.group(1).replace("-", "/")
 
     # Extract gender
+    # Extract gender from labelled demo field
     gender_match = re.search(
-        r"(?:Gender\s*[:\-]\s*)?(Male|Female|Other)\b",
+        r"Gender\s*[:\-]?\s*(Male|Female|Other|Fela|Fem[a-z]*)",
         text,
         re.IGNORECASE
     )
+
     if gender_match:
-        gender = gender_match.group(1).capitalize()
+        value = gender_match.group(1).lower()
+
+        if value.startswith(("fem", "fel")):
+            gender = "Female"
+        elif value.startswith("mal"):
+            gender = "Male"
+        elif value == "other":
+            gender = "Other"
+  
    
     return {
         "name": name,
