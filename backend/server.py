@@ -282,10 +282,19 @@ async def upload_and_extract(
     dob = (parsed.get("dob") or "").strip() or None
     gender = (parsed.get("gender") or "").strip() or None
     aadhaar_raw = parsed.get("aadhaar_number")
-    confidence = (parsed.get("confidence") or "").strip().lower() or None
+    confidence_value = parsed.get("confidence")
+
+    if isinstance(confidence_value, str):
+        confidence = confidence_value.strip().lower() or None
+    elif confidence_value is not None:
+        confidence = str(confidence_value)
+    else:
+        confidence = None
 
     valid_aadhaar = is_valid_aadhaar(aadhaar_raw)
     masked = mask_aadhaar(aadhaar_raw) if valid_aadhaar else None
+
+
 
     # Normalise gender casing
     if gender:
